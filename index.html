@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Smart Home</title>
+<style>
+:root{--bg:#101218;--card:#1b1f2a;--line:#2a2f3b;--txt:#f3f4f6;--mut:#9ca3af;--pri:#60a5fa;--ok:#34d399;--bad:#f87171}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+body{background:var(--bg);color:var(--txt);padding:12px}
+.wrap{max-width:820px;margin:0 auto}
+h1{font-size:26px;margin:6px 0 14px}
+h2{font-size:20px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px}
+fieldset{border:0;min-width:0}
+input[type=text],input[type=number],input[type=password]{width:100%;background:#12141a;border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--txt);font-size:16px}
+input:disabled{opacity:.5}
+label{display:block;color:var(--mut);margin-bottom:6px;font-size:15px}
+.row{display:flex;gap:12px;margin-bottom:12px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:150px}
+.port{width:110px;flex:none}
+button{border-radius:12px;padding:13px 18px;font-size:16px;cursor:pointer;border:1px solid transparent;font-weight:500}
+.primary{background:var(--pri);color:#0b1220}
+.outline{background:transparent;color:var(--pri);border-color:#3b82f6}
+.outline.active{background:rgba(96,165,250,.18)}
+button:disabled{opacity:.4;cursor:not-allowed}
+details{margin:4px 0 12px;color:var(--mut)}
+details summary{cursor:pointer;margin-bottom:10px}
+.dots{display:flex;gap:18px;flex-wrap:wrap;color:var(--mut);align-items:center}
+.dots span.item{display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;background:var(--bad)}
+.dot.ok{background:var(--ok)}
+.err{color:var(--bad);font-size:14px;margin-top:10px;min-height:0}
+.muted{color:var(--mut)}
+.big{font-size:44px;font-weight:700;line-height:1.1;margin:4px 0}
+.big sup{font-size:22px;vertical-align:top;position:relative;top:6px}
+.unit{font-size:18px;font-weight:400;color:var(--mut)}
+.servo-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.dial{width:170px;flex:none}
+.legend{font-size:13px;color:var(--mut);margin-bottom:12px}
+input[type=range]{width:100%;height:28px;margin:8px 0 18px;accent-color:#3b82f6}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.switch{position:relative;width:80px;height:44px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch .sl{position:absolute;inset:0;background:#2a2f3b;border-radius:22px;transition:.2s;cursor:pointer}
+.switch .sl:before{content:"";position:absolute;width:34px;height:34px;left:5px;top:5px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked + .sl{background:var(--pri)}
+.switch input:checked + .sl:before{transform:translateX(36px)}
+.switch input:disabled + .sl{opacity:.4;cursor:not-allowed}
+.hint{font-size:14px;color:var(--mut);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <h1>Dashboard Smart Home</h1>
+
+ <!-- KONEKSI (satu halaman, selalu terlihat) -->
+ <div class="card">
+  <h2>Koneksi</h2>
+  <div class="row">
+   <input type="text" id="inHost" class="grow" value="broker.emqx.io" autocapitalize="off" spellcheck="false">
+   <input type="text" id="inPort" class="port" value="8084" inputmode="numeric">
+  </div>
+  <div class="row">
+   <input type="text" id="inId" class="grow" placeholder="MQTT_ID (sama dengan di kode ESP32)" autocapitalize="off" spellcheck="false">
+   <button class="primary" id="btnConn" onclick="toggleKoneksi()">Sambungkan</button>
+  </div>
+  <details>
+   <summary>Login broker (opsional, kosongkan untuk broker publik)</summary>
+   <div class="row">
+    <input type="text" id="inUser" class="grow" placeholder="Username" autocomplete="off">
+    <input type="password" id="inPass" class="grow" placeholder="Password" autocomplete="off">
+   </div>
+  </details>
+  <div class="dots">
+   <span class="item"><span class="dot" id="dotBroker"></span><span id="txtBroker">Broker: terputus</span></span>
+   <span class="item"><span class="dot" id="dotEsp"></span><span id="txtEsp">ESP32: offline</span></span>
+  </div>
+  <div class="err" id="err"></div>
+ </div>
+
+ <fieldset id="ctl" disabled>
+
+  <!-- LAMPU -->
+  <div class="card">
+   <h2>Lampu (10 LED)</h2>
+   <div class="row between">
+    <div>
+     <div class="big" id="lampuTxt">-</div>
+     <div class="muted" id="lampuSub">-</div>
+    </div>
+    <label class="switch" aria-label="Lampu ON/OFF">
+     <input type="checkbox" id="swLampu" onchange="perintah('lampu:'+(this.checked?1:0))">
+     <span class="sl"></span>
+    </label>
+   </div>
+   <div class="row">
+    <button class="outline" id="btnManual" onclick="perintah('mode:manual')">Manual</button>
+    <button class="outline" id="btnAuto" onclick="perintah('mode:auto')">Otomatis (LDR)</button>
+   </div>
+   <div class="muted" id="ldrInfo">Cahaya: -</div>
+   <div class="hint">Mode otomatis: lampu menyala saat gelap dan mati saat terang. Butuh LDR terpasang; jika belum, pakai Manual.</div>
+  </div>
+
+  <!-- KARTU SERVO DIBUAT OLEH JAVASCRIPT -->
+  <div id="servoCards"></div>
+
+  <!-- ULTRASONIK -->
+  <div class="card">
+   <h2>Sensor garasi (ultrasonik)</h2>
+   <div class="row between">
+    <div class="big"><span id="jarak">-</span> <span class="unit" id="jarakUnit">cm</span></div>
+    <button class="outline" id="btnUltra" onclick="toggleUltra()">Otomatis: -</button>
+   </div>
+   <div class="muted">Jika otomatis aktif, garasi terbuka sendiri saat ada objek ≤ 10 cm, lalu menutup sendiri 5 detik setelah mencapai sudut buka. Matikan saat kalibrasi servo.</div>
+  </div>
+
+ </fieldset>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const SERVO = [
+  {id: "pintu",  nama: "Pintu Rumah"},
+  {id: "garasi", nama: "Pintu Garasi"}
+];
+
+// ---------- gauge ----------
+function titik(a, r) {
+  const t = a * Math.PI / 180;
+  return [100 - r * Math.cos(t), 100 - r * Math.sin(t)];   // 0° = kiri, 90° = atas, 180° = kanan
+}
+function garis(el, a, r1, r2) {
+  const p1 = titik(a, r1), p2 = titik(a, r2);
+  el.setAttribute("x1", p1[0].toFixed(1)); el.setAttribute("y1", p1[1].toFixed(1));
+  el.setAttribute("x2", p2[0].toFixed(1)); el.setAttribute("y2", p2[1].toFixed(1));
+}
+
+// ---------- kartu servo ----------
+function kartu(s) {
+  const id = s.id;
+  return `
+  <div class="card">
+   <h2>${s.nama} (SG90)</h2>
+   <div class="servo-top">
+    <div>
+     <div class="muted">Sudut saat ini</div>
+     <div class="big"><span id="ang_${id}">-</span><sup>°</sup></div>
+     <div class="muted" id="st_${id}">-</div>
+    </div>
+    <svg class="dial" viewBox="0 0 200 118" aria-hidden="true">
+     <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="#2a2f3b" stroke-width="10" stroke-linecap="round"/>
+     <line id="tb_${id}" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+     <line id="tt_${id}" stroke="#f87171" stroke-width="4" stroke-linecap="round"/>
+     <line id="nd_${id}" x1="100" y1="100" x2="28" y2="100" stroke="#60a5fa" stroke-width="5" stroke-linecap="round"/>
+     <circle cx="100" cy="100" r="7" fill="#60a5fa"/>
+    </svg>
+   </div>
+   <div class="legend"><span style="color:#34d399">■</span> sudut buka &nbsp; <span style="color:#f87171">■</span> sudut tutup &nbsp; <span style="color:#60a5fa">■</span> posisi sekarang</div>
+   <div class="muted">Geser untuk menggerakkan servo langsung (0–180°)</div>
+   <input type="range" min="0" max="180" value="0" id="sl_${id}" oninput="sliderInput('${id}')">
+   <div class="two">
+    <div><label for="ib_${id}">Sudut BUKA</label><input type="number" min="0" max="180" id="ib_${id}" onchange="setSudut('${id}','buka',this.value)"></div>
+    <div><label for="it_${id}">Sudut TUTUP</label><input type="number" min="0" max="180" id="it_${id}" onchange="setSudut('${id}','tutup',this.value)"></div>
+   </div>
+   <div class="row">
+    <button class="outline" onclick="sekarangKe('${id}','buka')">Sudut sekarang → BUKA</button>
+    <button class="outline" onclick="sekarangKe('${id}','tutup')">Sudut sekarang → TUTUP</button>
+   </div>
+   <div class="row">
+    <button class="primary" onclick="perintah('${id}:buka')">Buka</button>
+    <button class="primary" onclick="perintah('${id}:tutup')">Tutup</button>
+   </div>
+  </div>`;
+}
+$("servoCards").innerHTML = SERVO.map(kartu).join("");
+
+// ---------- state ----------
+let client = null, brokerOk = false, espOnline = false;
+let lastStatusAt = 0, staleOffline = false, T = {};
+const inited = {pintu: false, garasi: false};
+const pending = {pintu: null, garasi: null};
+const sudutNow = {pintu: 0, garasi: 0};
+
+function ui() {
+  $("dotBroker").className = "dot" + (brokerOk ? " ok" : "");
+  $("txtBroker").innerText = "Broker: " + (brokerOk ? "terhubung" : "terputus");
+  const esp = brokerOk && espOnline;
+  $("dotEsp").className = "dot" + (esp ? " ok" : "");
+  $("txtEsp").innerText = "ESP32: " + (esp ? "online" : "offline");
+  $("ctl").disabled = !esp;
+  $("btnConn").innerText = client ? "Putuskan" : "Sambungkan";
+}
+
+function toggleKoneksi() {
+  if (client) {
+    client.end(true);
+    client = null; brokerOk = false; espOnline = false;
+    ui();
+  } else sambung();
+}
+
+function sambung() {
+  const host = $("inHost").value.trim(), port = $("inPort").value.trim(), id = $("inId").value.trim();
+  const user = $("inUser").value.trim(), pass = $("inPass").value;
+  $("err").innerText = "";
+  if (!host || !port) { $("err").innerText = "Isi alamat broker dan port."; return; }
+  if (id.length < 8)  { $("err").innerText = "MQTT_ID terlalu pendek (minimal 8 karakter)."; return; }
+
+  try { localStorage.setItem("sh_cfg2", JSON.stringify({host, port, id, user, pass})); } catch (e) {}
+
+  const base = "smarthome/" + id;
+  T = {status: base + "/status", online: base + "/online", cmd: base + "/cmd"};
+
+  client = mqtt.connect("wss://" + host + ":" + port + "/mqtt", {
+    username: user || undefined,
+    password: pass || undefined,
+    clientId: "web-" + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 2000,
+    connectTimeout: 8000,
+    keepalive: 30
+  });
+
+  client.on("connect", () => { brokerOk = true; client.subscribe([T.status, T.online]); ui(); });
+  client.on("close",   () => { brokerOk = false; ui(); });
+  client.on("error",   e  => { $("err").innerText = "Gagal: " + (e.message || e); });
+  client.on("message", (topic, msg) => {
+    const s = msg.toString();
+    if (topic === T.online) { espOnline = (s === "1"); ui(); }
+    else if (topic === T.status) {
+      try {
+        render(JSON.parse(s));
+        lastStatusAt = Date.now();
+        if (staleOffline) { staleOffline = false; espOnline = true; ui(); }
+      } catch (e) { console.error(e); }
+    }
+  });
+  ui();
+}
+
+function perintah(teks) {
+  if (client && brokerOk) client.publish(T.cmd, teks, {qos: 0, retain: false});   // jangan retained
+}
+
+// ---------- kontrol servo ----------
+function sliderInput(id) { pending[id] = +$("sl_" + id).value; }
+
+// Kirim posisi slider tiap 120 ms agar tidak membanjiri broker
+setInterval(() => {
+  for (const id in pending) {
+    if (pending[id] !== null) { perintah(id + ":gerak:" + pending[id]); pending[id] = null; }
+  }
+}, 120);
+
+function klem(v) { v = parseInt(v, 10); if (isNaN(v)) return null; return Math.max(0, Math.min(180, v)); }
+
+function setSudut(id, tipe, nilai) {
+  const v = klem(nilai);
+  if (v === null) return;
+  perintah(id + ":set" + tipe + ":" + v);
+}
+function sekarangKe(id, tipe) { perintah(id + ":set" + tipe + ":" + sudutNow[id]); }
+
+function toggleUltra() { perintah("ultra:" + (window._ultra === 1 ? 0 : 1)); }
+
+// ---------- tampilkan data ----------
+function render(d) {
+  SERVO.forEach(s => {
+    const id = s.id, a = d[id + "Angle"], b = d[id + "Buka"], t = d[id + "Tutup"];
+    sudutNow[id] = a;
+    $("ang_" + id).innerText = a;
+    const p = titik(a, 72), nd = $("nd_" + id);
+    nd.setAttribute("x2", p[0].toFixed(1)); nd.setAttribute("y2", p[1].toFixed(1));
+    garis($("tb_" + id), b, 66, 92);
+    garis($("tt_" + id), t, 66, 92);
+
+    let txt;
+    if (b === t && a === b) txt = "Sudut buka dan tutup masih sama";
+    else if (a === b) txt = "Di sudut BUKA";
+    else if (a === t) txt = "Di sudut TUTUP";
+    else txt = "Bergerak / posisi manual";
+    $("st_" + id).innerText = txt;
+
+    // jangan menimpa kolom yang sedang diketik
+    if (document.activeElement !== $("ib_" + id)) $("ib_" + id).value = b;
+    if (document.activeElement !== $("it_" + id)) $("it_" + id).value = t;
+
+    // slider mengikuti posisi hanya saat pertama kali data masuk
+    if (!inited[id]) { $("sl_" + id).value = a; inited[id] = true; }
+  });
+
+  // lampu
+  const on = d.lampu === 1, auto = d.mode === "auto";
+  $("lampuTxt").innerText = on ? "ON" : "OFF";
+  $("lampuSub").innerText = auto ? "Otomatis mengikuti LDR" : "Manual";
+  $("swLampu").checked = on;
+  $("swLampu").disabled = auto;
+  $("btnManual").classList.toggle("active", !auto);
+  $("btnAuto").classList.toggle("active", auto);
+  $("ldrInfo").innerText = "Cahaya: " + (d.ldr === "gelap" ? "GELAP" : "TERANG") + " (nilai LDR " + d.ldrValue + ")";
+
+  // ultrasonik
+  window._ultra = d.ultra;
+  if (d.jarak >= 0) { $("jarak").innerText = Math.round(d.jarak); $("jarakUnit").style.display = ""; }
+  else { $("jarak").innerText = "tidak terbaca"; $("jarakUnit").style.display = "none"; }
+  $("btnUltra").innerText = "Otomatis: " + (d.ultra === 1 ? "ON" : "OFF");
+  $("btnUltra").classList.toggle("active", d.ultra === 1);
+}
+
+// Jika ESP32 mati tanpa sempat mengirim "offline" (listrik putus), tandai offline
+setInterval(() => {
+  if (brokerOk && espOnline && Date.now() - lastStatusAt > 10000) {
+    espOnline = false; staleOffline = true; ui();
+  }
+}, 3000);
+
+// Isi otomatis dari penyimpanan browser
+try {
+  const c = JSON.parse(localStorage.getItem("sh_cfg2") || "null");
+  if (c && typeof c.host === "string" && c.host && c.port && typeof c.id === "string" && c.id) {
+    $("inHost").value = c.host; $("inPort").value = String(c.port); $("inId").value = c.id;
+    $("inUser").value = c.user || ""; $("inPass").value = c.pass || "";
+    sambung();
+  }
+} catch (e) {}
+ui();
+</script>
+</body>
+</html>
